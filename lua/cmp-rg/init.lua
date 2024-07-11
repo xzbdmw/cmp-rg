@@ -28,11 +28,15 @@ source.new = function()
 end
 
 source.complete = function(self, request, callback)
+    local api = require "cmp.utils.api"
+    if api.get_mode() ~= "c" then
+        callback { items = {}, isIncomplete = false }
+    end
     local q = string.sub(request.context.cursor_before_line, request.offset)
     local pattern = request.option.pattern or "[\\w_-]+"
     local additional_arguments = request.option.additional_arguments or {}
     if type(additional_arguments) == "string" then
-        show_error('Now additional_arguments must be an array of string')
+        show_error "Now additional_arguments must be an array of string"
         additional_arguments = {}
     end
     local context_before = request.option.context_before or 1
@@ -42,6 +46,7 @@ source.complete = function(self, request, callback)
     local chunk_size = 5
 
     local function on_event(data, event)
+        -- Time(time, "rg")
         if event == "stdout" then
             ---@type (string|rg.Message)[]
             local messages = data
@@ -118,6 +123,7 @@ source.complete = function(self, request, callback)
                             kind = "markdown",
                         }
                         table.insert(items, {
+                            kind = 16,
                             label = label,
                             documentation = documentation,
                         })
@@ -147,8 +153,9 @@ source.complete = function(self, request, callback)
         end
     end
 
+    local absolute_path = vim.api.nvim_buf_get_name(0)
     self.timer:stop()
-    self.timer:start(request.option.debounce or 100, 0, function()
+    self.timer:start(0, 0, function()
         if self.process then
             self.process:kill()
         end
@@ -160,6 +167,7 @@ source.complete = function(self, request, callback)
             tostring(context_before),
             "-A",
             tostring(context_after),
+            "--smart-case",
             "--color",
             "never",
         }
@@ -168,8 +176,16 @@ source.complete = function(self, request, callback)
                 table.insert(args, v)
             end
         end
-        table.insert(args,q .. pattern)
-        table.insert(args,".")
+        table.insert(args, q .. pattern)
+
+        if request.context.option.reason == "manual" then
+            table.insert(args, ".")
+        else
+            table.insert(args, absolute_path)
+        end
+
+        -- __AUTO_GENERATED_PRINT_VAR_START__
+        print([==[function#function args:]==], vim.inspect(args)) -- __AUTO_GENERATED_PRINT_VAR_END__
         self.process = Process.new("rg", args, on_event, { cwd = request.option.cwd }):run()
     end)
 end
